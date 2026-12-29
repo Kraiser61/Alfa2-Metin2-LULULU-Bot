@@ -6,6 +6,15 @@ Ekrandaki metin taşlarını kendi kendine bulup kesen, kullanımı kolay Metin2
 
 ---
 
+## Başlamadan Önce
+
+- **Bilgisayar ekranı açık kalmalı:** Ekran kapanırsa veya bilgisayar uyku moduna geçerse bot çalışmaz.
+- **Oyun penceresi açık ve görünür olmalı:** Alfa2 penceresini simge durumuna küçültme ve üstüne başka pencere getirme.
+- **Çalışırken bilgisayarda başka iş yapma:** Bot fare ve klavyeyi kendisi kullanacağı için aynı anda başka bir şeye tıklamak botu durdurur veya şaşırtır.
+- **`NumLock` tuşu açık olmalı:** Kısayol tuşlarının çalışması için gerekir.
+
+---
+
 ## 1. Nasıl Kurulur?
 
 1. Yukarıdaki linkten **`LULULU_Setup.exe`** dosyasını indir ve aç.
@@ -21,7 +30,7 @@ Ekrandaki metin taşlarını kendi kendine bulup kesen, kullanımı kolay Metin2
 1. **Alfa2** oyununu aç.
 2. **LULULU**'yu aç ve listeden oyun penceresini seç.
 3. Sağ panelden bulunduğun **Haritayı** (`Genel` / `Sohan` / `Kızıl Orman`) ve **Menzili** (`20m` / `25m` / `30m`) seç.
-4. **`NumLock`** tuşunu açık tut ve klavyeden **`Num 7`**'ye bas — bot çalışmaya başlar.
+4. Klavyeden **`Num 7`**'ye bas — bot çalışmaya başlar.
 
 | Tuş | Ne Yapar? |
 |---|---|
@@ -29,7 +38,6 @@ Ekrandaki metin taşlarını kendi kendine bulup kesen, kullanımı kolay Metin2
 | **`Num 8`** | Botu tamamen durdurur |
 | **`Num 9`** | Sadece izler *(tıklama yapmaz, denemek için)* |
 | **`Num 4`** | Çalan alarm sesini susturur |
-| **Fareyi Sol Üst Köşeye Götür** | Anında acil durdurma |
 
 ---
 
@@ -47,9 +55,7 @@ Ekrandaki metin taşlarını kendi kendine bulup kesen, kullanımı kolay Metin2
 
 ---
 
-## 4. Bot Kontrollerine ve Güvenliğe Nasıl Yaklaşır?
-
-> *Not: Hiçbir yardımcı program sıfır risk garantisi veremez; ancak LULULU olabildiğince güvenli davranacak şekilde çalışır:*
+## 4. Bot Kontrollerine Nasıl Yaklaşır?
 
 - **Oyunun içine müdahale etmez:** Oyun dosyalarını değiştirmez. Sadece ekrana bakıp senin yerine normal fare tıklaması ve tuş basışı yapar.
 - **Bot kontrolü ASLA kendi çözmeye çalışmaz:** Doğrulama ekranı açıldığında:
@@ -57,7 +63,6 @@ Ekrandaki metin taşlarını kendi kendine bulup kesen, kullanımı kolay Metin2
   2. Alarm çalarak sana haber verir.
   3. Sen **`Num 4`** ile sesi susturup doğrulamayı **kendin elle çözersin**.
   4. Doğrulamayı kapatınca bot birkaç saniye içinde **kaldığı yerden otomatik devam eder** (`Num 8`'e basarsan beklemeyi iptal edip durur).
-- **Kendi pazar deponu (`Çevrimdışı Mağaza`)** açtığında boşuna alarm çalmaz.
 
 ---
 
@@ -66,7 +71,7 @@ Ekrandaki metin taşlarını kendi kendine bulup kesen, kullanımı kolay Metin2
 | Durum | Yapman Gereken |
 |---|---|
 | Alarm çalıyor | **`Num 4`**'e bas (ses susar), doğrulamayı elle çöz. Bitince bot kendi devam eder. |
-| Bilgisayarı kullanacaksın | **`Num 8`**'e bas veya fareyi ekranın sol üst köşesine götür. |
+| Bilgisayarı kullanacaksın | **`Num 8`**'e basıp botu durdur. |
 | Farklı haritaya geçtin | Sağ panelden harita profilini değiştir *(botu kapatman gerekmez)*. |
 | Yeni güncelleme geldi | Uygulamadaki **`Güncelle`** butonuna bas ve onayla. |
 
