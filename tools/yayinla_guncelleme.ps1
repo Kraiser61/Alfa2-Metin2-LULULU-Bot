@@ -1,7 +1,7 @@
-param(
+﻿param(
     [Parameter(Mandatory = $true)]
     [string]$Version,
-    [string]$Notes = "",
+    [string]$Notes = "Uygulama iyileştirmeleri ve performans geliştirmeleri yapıldı.",
     [switch]$DepsChanged,
     [string]$Repo = "Kraiser61/Alfa2-Metin2-LULULU-Bot",
     [string]$OutDir = "C:\Users\krais\Desktop\lululu_release",
@@ -97,7 +97,7 @@ try {
 
     if ($Publish) {
         $tag = "v$cleanVer"
-        $relNotes = if ([string]::IsNullOrWhiteSpace($Notes)) { "Surum $tag guncellemesi" } else { $Notes }
+        $relNotes = if ([string]::IsNullOrWhiteSpace($Notes)) { "Uygulama iyileştirmeleri ve performans geliştirmeleri yapıldı." } else { $Notes }
         Write-Host "[BILGI] GitHub Release yayinlaniyor: $Repo ($tag)..." -ForegroundColor Cyan
         & gh release create $tag $zipOut $verOut --repo $Repo --title "LULULU $tag" --notes $relNotes --latest
         if ($LASTEXITCODE -ne 0) { throw "gh release create basarisiz oldu (exit $LASTEXITCODE)" }
