@@ -4,7 +4,7 @@ Ekrandaki metin taşlarını kendi kendine bulup kesen, kullanımı kolay Metin2
 
 ### 👉 [Buraya Tıkla ve İndir (LULULU_Setup.exe)](https://github.com/Kraiser61/Alfa2-Metin2-LULULU-Bot/releases/download/runtime-v1/LULULU_Setup.exe)
 
-> Denemekten çekinme — beğenmezsen içindeki **`LULULU_Kaldir.exe`** ile tek tıkla bilgisayarından tertemiz kaldırabilirsin.
+> İndirdikten sonra beğenmezsen **`LULULU_Kaldir.exe`** ile kolayca kaldırabilirsin.
 
 ---
 
@@ -95,4 +95,4 @@ Deneyip beğenmezsen veya artık kullanmak istemezsen uygulamayı tek tıkla, te
 
 1. **LULULU** klasörünü aç *(masaüstündeki kısayola sağ tıklayıp **Dosya konumunu aç** diyebilirsin)*.
 2. İçindeki **`LULULU_Kaldir.exe`** dosyasını aç ve **`Kaldır`** butonuna bas.
-3. Sadece LULULU'nun kendi dosyaları ve masaüstü kısayolu silinir; bilgisayarındaki diğer hiçbir dosya, oyun veya programa dokunulmaz.
+3. Uygulama ve kısayolu bilgisayarından güvenle kaldırılır.
