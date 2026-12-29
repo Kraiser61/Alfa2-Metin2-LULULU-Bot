@@ -1,94 +1,81 @@
 # Alfa2 Metin2 - LULULU Bot
 
-![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%2F%2011%20(64--bit)-1F8A5B?style=flat-square)
-![Python](https://img.shields.io/badge/Python-3.11%20(G%C3%B6m%C3%BCl%C3%BC)-2E67B2?style=flat-square)
-![Acceleration](https://img.shields.io/badge/H%C4%B1zland%C4%B1rma-NVIDIA%20CUDA%20%2F%20CPU-383D4A?style=flat-square)
-![Release](https://img.shields.io/badge/S%C3%BCr%C3%BCm-v4.0.1-1F8A5B?style=flat-square)
+Ekrandaki metin taşlarını kendi kendine bulup kesen, kullanımı kolay Metin2 yardımcısı.
 
-**Alfa2 Metin2 - LULULU Bot**, gerçek zamanlı görüntü işleme (YOLOv8 ONNX) ile çalışan, sade koyu temalı arayüze ve tek tıkla uygulama içi güncelleme sistemine sahip taşınabilir Metin asistanıdır.
+### 👉 [Buraya Tıkla ve İndir (LULULU_Setup.exe)](https://github.com/Kraiser61/Alfa2-Metin2-LULULU-Bot/releases/download/runtime-v1/LULULU_Setup.exe)
 
 ---
 
-## Öne Çıkan Özellikler
+## 1. Nasıl Kurulur?
 
-- **Gerçek Zamanlı Metin Algılama (GPU / CPU):** NVIDIA ekran kartı algılandığında CUDA hızlandırma otomatik devreye girer; NVIDIA kartı olmayan sistemlerde hafif CPU moduna geçer.
-- **3 Harita Profili (Anında Canlı Geçiş):**
-  - **Genel:** Sohan ve Kızıl Orman dışındaki tüm haritalar için dengeli profil (`genel.onnx`, ortak kaya/ağaç filtreleri).
-  - **Sohan:** Sohan Dağı'na özel beyaz kaya, Yeti ve mavi/mor buz canavarı filtreleri.
-  - **Kızıl Orman:** `genel.onnx` + `kizil_orman.onnx` çift model taraması (85–90 Lv. metinler).
-- **Ayarlanabilir Menzil Sınırı:** Sağ panelden tek tıkla **20m / 25m / 30m** menzil limiti.
-- **Akıllı Hedef ve Takılma Koruması:**
-  - **12 sn / %97 HP kuralı:** Metine ulaşılıp 12 saniye içinde HP `%97` altına düşmezse hedef bırakılır, 120° dönülüp uzaklaşılır.
-  - **Dolu Metin Atlama:** Başkasının kestiği (`<%95 HP`) hedefler otomatik atlanır.
-  - **Duvar & Köşe Kurtulma:** Yürüyüş sırasında koordinat ve görsel kayma kontrolüyle duvara takılma anında algılanır; açık tarafa artan açılı dönüşlerle (`+120° → -120° → 180°`) köşeden çıkılır.
-  - **Hasar Sonrası Donma Koruması:** Kesim ortasında karakter durursa boşta yeniden kilitlenme ve üst süre koruması devreye girer.
-- **Bot-Kontrol Gözcüsü (Sadece Durdur ve Uyar):** Windows 11 yerleşik Türkçe OCR (sıfır disk yazımı, bellek-içi aktarım) ve görsel pencere tespiti ile doğrulama ekranı açıldığında otomasyonu anında durdurur, sesli uyarı verir ve ekran görüntüsü kaydeder.
-- **Canlı Debugger Penceresi:** Ayrı açılır pencerede durum, FPS, koordinat, hedef HP/OCR adı ve olay akışı.
-- **Uygulama İçi Modern Güncelleyici:** CMD penceresi açmadan, koyu tema içinde sürüm kontrolü, canlı indirme yüzdesi, SHA-256 doğrulama ve otomatik yeniden başlatma.
+1. Yukarıdaki linkten **`LULULU_Setup.exe`** dosyasını indir ve aç.
+   - Windows *"Bilgisayarınızı korudu"* uyarısı çıkarsa **`Ek bilgi → Yine de çalıştır`** seçeneğine tıkla.
+2. **`Kurulumu Başlat`** butonuna bas ve bitmesini bekle.
+   - Gerekli her şey otomatik indirilir, masaüstüne **`LULULU`** kısayolu gelir.
+3. Sonraki günlerde sadece masaüstündeki **`LULULU`** kısayolunu açman yeterli.
 
 ---
 
-## Kurulum (Sadece İlk Sefer)
+## 2. Nasıl Kullanılır?
 
-1. [**LULULU_Setup.exe** (108 KB)](https://github.com/Kraiser61/Alfa2-Metin2-LULULU-Bot/releases/download/runtime-v1/LULULU_Setup.exe) dosyasını indirip çalıştırın.  
-   *(İlk açılışta Windows SmartScreen uyarısı çıkarsa **"Ek bilgi → Yine de çalıştır"** seçeneğine tıklayın.)*
-2. Kurulum klasörünü seçip **Kurulumu Başlat** butonuna basın.
-   - Gerekli tüm dosyalar ve en son sürüm GitHub üzerinden otomatik indirilir.
-   - NVIDIA ekran kartı algılanırsa hızlandırma desteği otomatik kurulur.
-   - Masaüstüne **LULULU** kısayolu oluşturulur.
-3. Sonraki açılışlarda yalnızca masaüstündeki **LULULU** kısayoluna tıklamanız yeterlidir.
----
+1. **Alfa2** oyununu aç.
+2. **LULULU**'yu aç ve listeden oyun penceresini seç.
+3. Sağ panelden bulunduğun **Haritayı** (`Genel` / `Sohan` / `Kızıl Orman`) ve **Menzili** (`20m` / `25m` / `30m`) seç.
+4. **`NumLock`** tuşunu açık tut ve klavyeden **`Num 7`**'ye bas — bot çalışmaya başlar.
 
-## Uygulama İçi Güncelleme
-
-Kurulumu bir kez yaptıktan sonra yeni sürümler için tekrar kurulum yapmanız gerekmez:
-
-1. Uygulama sağ alt köşesindeki **`Güncelle`** butonuna tıklayın.
-2. Açılan koyu temalı pencerede **`Evet, Kontrol Et`** seçeneğine basın.
-3. Yeni sürüm varsa sürüm notlarını görüp **`Evet, Yükle`** diyerek güncelleyin.
-4. Paket indirilir (SHA-256 ile doğrulanır), uygulama kapanır, sadece kod dosyaları güncellenir ve uygulama otomatik olarak yeniden açılır.
-
-> **Kişisel Verileriniz Korunur:** Güncelleme sırasında ayarlarınız (`config.json`), harita verileriniz (`maps/`), modelleriniz (`models/`) ve ekran görüntüleriniz (`captures/`) kesinlikle değiştirilmez. Önceki kod dosyalarının yedeği `logs/prev_version_backup` altında saklanır.
-
----
-
-## Kısayollar ve Acil Durdurma
-
-| Kısayol | İşlev |
+| Tuş | Ne Yapar? |
 |---|---|
-| **`NumLock 7`** | Başlat / Devam Et *(NumLock açık olmalıdır)* |
-| **`NumLock 8`** | Durdur ve Alarmı Sustur |
-| **`NumLock 9`** | Sadece İzle Modu *(tıklama ve hareket yapmaz)* |
-| **`NumLock 4`** | Sadece Çalan Alarmı Sustur |
-| **Fareyi Sol Üst Köşeye `(0, 0)` Götürmek** | Anında Acil Durdurma (Failsafe) |
+| **`Num 7`** | Botu başlatır / devam ettirir |
+| **`Num 8`** | Botu tamamen durdurur |
+| **`Num 9`** | Sadece izler *(tıklama yapmaz, denemek için)* |
+| **`Num 4`** | Çalan alarm sesini susturur |
+| **Fareyi Sol Üst Köşeye Götür** | Anında acil durdurma |
 
 ---
 
-## Sistem Gereksinimleri
+## 3. Bot Metin Keserken Ne Yapar?
 
-- **İşletim Sistemi:** Windows 10 veya Windows 11 (64-bit)
-- **Bot-Kontrol OCR:** Windows Türkçe dil paketi önerilir
-- **Donanım:** NVIDIA CUDA destekli ekran kartı (önerilen) veya standart çok çekirdekli CPU
-- **İnternet:** İlk kurulum ve uygulama içi güncelleme kontrolü için
+- **En yakındaki metine gider:** Seçtiğin menzil içindeki en yakın metin taşına tıklayıp kırılana kadar keser.
+- **Başkasının kestiğini atlar:** Canı zaten **`%95`'in altında** olan metinlere bulaşmaz, başka taş arar.
+- **Hasar veremediğini bırakır:** Taşa ulaşıp **12 saniyede** canını **`%97`'nin altına** düşüremezse o taşı bırakır, yön değiştirip uzaklaşır.
+- **Etrafı tarar:** Ekranda taş yoksa etrafına `360°` bakıp başka bölgeye yürür.
+- **Duvardan kurtulur:** Yürürken duvara veya köşeye takılırsa otomatik yön değiştirip kurtulur.
+- **Harita seçimi:**
+  - **`Sohan`**: Sohan Dağı'nda kullan *(kar ve buz yaratıklarını taş sanmaması için)*.
+  - **`Kızıl Orman`**: Kızıl Orman'da kullan.
+  - **`Genel`**: Diğer tüm haritalarda kullan.
 
 ---
 
-## Güvenlik ve Bot-Kontrol Politikası
+## 4. Bot Kontrollerine ve Güvenliğe Nasıl Yaklaşır?
 
-Bu uygulama oyun içi bot-kontrol / CAPTCHA / doğrulama pencerelerini **asla otomatik çözmez, tıklamaz veya atlatmaz**. Doğrulama penceresi algılandığında tüm tuş ve fare girdilerini bırakır, otomasyonu duraklatır ve sesli alarm çalarak kontrolü kullanıcıya devreder.
+> *Not: Hiçbir yardımcı program sıfır risk garantisi veremez; ancak LULULU olabildiğince güvenli davranacak şekilde çalışır:*
+
+- **Oyunun içine müdahale etmez:** Oyun dosyalarını değiştirmez. Sadece ekrana bakıp senin yerine normal fare tıklaması ve tuş basışı yapar.
+- **Bot kontrolü ASLA kendi çözmeye çalışmaz:** Doğrulama ekranı açıldığında:
+  1. Anında tüm tıklama ve tuşları bırakıp durur.
+  2. Alarm çalarak sana haber verir.
+  3. Sen **`Num 4`** ile sesi susturup doğrulamayı **kendin elle çözersin**.
+  4. Doğrulamayı kapatınca bot birkaç saniye içinde **kaldığı yerden otomatik devam eder** (`Num 8`'e basarsan beklemeyi iptal edip durur).
+- **Kendi pazar deponu (`Çevrimdışı Mağaza`)** açtığında boşuna alarm çalmaz.
 
 ---
 
-## Sürüm Notları
+## 5. Ne Zaman Ne Yapmalısın?
 
-### `v4.0.1`
-- **Çevrimdışı Mağaza** (kendi pazar deposu) penceresi yanlış alarm vermeyecek şekilde düzeltildi (kapatma `[X]` butonu ayrımı).
-- **Kızıl Orman / koyu arka plan** bot-kontrol algılaması güçlendirildi: `2×` merkez başlık OCR'ı, yumuşak kenar yedek eşiği ve güncel doğrulama başlıkları (`Oku yukarı çevir`, `Parçayı boşluğa kaydır`, `Farklı olan eşyaya tıkla`).
-- **Num4 ile sessiz çözüm + otomatik devam:** Alarm çalarken `NumLock 4` sadece sesi susturur; doğrulamayı elle çözüp kapattıktan `3 sn` sonra bot otomatik olarak farma devam eder (iptal etmek için `NumLock 8`).
+| Durum | Yapman Gereken |
+|---|---|
+| Alarm çalıyor | **`Num 4`**'e bas (ses susar), doğrulamayı elle çöz. Bitince bot kendi devam eder. |
+| Bilgisayarı kullanacaksın | **`Num 8`**'e bas veya fareyi ekranın sol üst köşesine götür. |
+| Farklı haritaya geçtin | Sağ panelden harita profilini değiştir *(botu kapatman gerekmez)*. |
+| Yeni güncelleme geldi | Uygulamadaki **`Güncelle`** butonuna bas ve onayla. |
 
-### `v4.0.0`
-- **Genel** harita profili eklendi (`Genel | Sohan | Kızıl Orman`).
-- Yürüyüş içi duvar/köşe takılma tespiti (koordinat öncelikli + görsel yedekli) ve sistematik kurtulma eklendi.
-- Hasar sonrası donma koruması, tek-OCR hedef geçişi, dünya kara listesi kalıcılığı ve thread güvenliği iyileştirmeleri yapıldı.
-- Performans optimizasyonları: boş karede ~17× daha hızlı HP kontrolü, sıfır-disk bellek-içi OCR aktarımı, yaklaşma aşamasında sıfır boşa GPU yükü, tek seferlik önizleme ölçekleme.
-- CMD penceresi açmayan, canlı indirme yüzdeli modern koyu temalı uygulama içi güncelleyici eklendi.
+---
+
+## 6. Nasıl Güncellenir?
+
+Tekrar kurulum dosyası indirmene gerek yok:
+
+1. Uygulamanın sağ alt köşesindeki **`Güncelle`** butonuna bas.
+2. **`Evet, Kontrol Et`** → yeni sürüm varsa **`Evet, Yükle`** de.
+3. Kısa süre içinde güncellenip kendi kendine yeniden açılır. **Ayarların silinmez.**
