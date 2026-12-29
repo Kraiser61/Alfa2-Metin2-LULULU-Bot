@@ -467,55 +467,12 @@ class OnnxYoloDetector:
         )
 
 
-class PtYoloDetector:
-    """Optional Ultralytics PyTorch .pt detector (used if .pt model has no .onnx export)."""
-
-    def __init__(self, model_path: Path) -> None:
-        import torch
-        from ultralytics import YOLO
-
-        self.model_path = Path(model_path)
-        self.model_name = self.model_path.name
-        self.device = "cuda:0" if torch.cuda.is_available() else "cpu"
-        self.model = YOLO(str(self.model_path))
-
-    def detect(self, frame_bgr: np.ndarray, conf_thresh: float = 0.38, nms_thresh: float = 0.45) -> list[Detection]:
-        if frame_bgr is None or frame_bgr.size == 0:
-            return []
-        results = self.model.predict(
-            frame_bgr,
-            conf=conf_thresh,
-            iou=nms_thresh,
-            imgsz=640,
-            device=self.device,
-            verbose=False,
-        )
-        dets: list[Detection] = []
-        for r in results:
-            if r.boxes is None:
-                continue
-            for box in r.boxes:
-                xyxy = box.xyxy[0].cpu().numpy()
-                score = float(box.conf[0].cpu().numpy())
-                dets.append(
-                    Detection(
-                        x1=int(round(xyxy[0])),
-                        y1=int(round(xyxy[1])),
-                        x2=int(round(xyxy[2])),
-                        y2=int(round(xyxy[3])),
-                        score=score,
-                        model_name=self.model_name,
-                    )
-                )
-        return dets
-
-
 class MultiModelDetector:
-    """Loads selected ONNX/PT models, runs cross-model NMS, applies HUD filters & anti-stuck blacklist."""
+    """Loads selected ONNX models, runs cross-model NMS, applies HUD filters & anti-stuck blacklist."""
 
     def __init__(self, config: AppConfig) -> None:
         self.config = config
-        self._detectors: dict[str, OnnxYoloDetector | PtYoloDetector] = {}
+        self._detectors: dict[str, OnnxYoloDetector] = {}
         self._models_lock = threading.RLock()
         self._state_lock = threading.RLock()
         self._blacklist: list[tuple[int, int, float]] = []  # (cx, cy, expire_ts)
@@ -611,8 +568,6 @@ class MultiModelDetector:
                 if name not in self._detectors:
                     if path.suffix.lower() == ".onnx":
                         self._detectors[name] = OnnxYoloDetector(path, class_index=0)
-                    elif path.suffix.lower() == ".pt":
-                        self._detectors[name] = PtYoloDetector(path)
                 if name in self._detectors:
                     loaded.append(name)
             return loaded
@@ -882,8 +837,6 @@ class MultiModelDetector:
             if navigator is not None:
                 est, world_xy = navigator.project_stone_world(d, frame_w, frame_h)
                 if navigator.is_stone_blacklisted(world_xy, est):
-                    continue
-                if navigator.is_outside_zone(world_xy):
                     continue
             else:
                 est = estimate_stone_3d(d, frame_w, frame_h)
@@ -1634,49 +1587,3 @@ class MotionTracker:
         center_combat_active = combat_frac >= 0.035
 
         return world_scrolling, center_combat_active
-
-
-def is_stone_contested_by_motion(frame1_bgr: np.ndarray, frame2_bgr: np.ndarray, det: Detection) -> bool:
-    """Detect active melee combat (another player/mobs fighting) in the ring around a stone's base."""
-    if frame1_bgr is None or frame2_bgr is None or frame1_bgr.shape != frame2_bgr.shape:
-        return False
-
-    h, w = frame1_bgr.shape[:2]
-    gray1 = cv2.cvtColor(frame1_bgr, cv2.COLOR_BGR2GRAY)
-    gray2 = cv2.cvtColor(frame2_bgr, cv2.COLOR_BGR2GRAY)
-    diff = cv2.absdiff(gray1, gray2)
-
-    # Confirm camera/world is stationary during the comparison pair
-    by1, by2 = int(h * 0.30), int(h * 0.45)
-    left_bg = diff[by1:by2, int(w * 0.08) : int(w * 0.22)]
-    right_bg = diff[by1:by2, int(w * 0.78) : int(w * 0.92)]
-    global_mean_diff = 0.5 * (float(np.mean(left_bg)) + float(np.mean(right_bg)))
-    if global_mean_diff > 3.5:
-        return False
-    bg_burst_frac = 0.5 * (float(np.mean(left_bg > 32)) + float(np.mean(right_bg > 32)))
-
-    bw = max(16, det.width)
-    bh = max(20, det.height)
-    rx1 = max(0, int(round(det.x1 - 1.35 * bw)))
-    rx2 = min(w, int(round(det.x2 + 1.35 * bw)))
-    ry1 = max(0, int(round(det.y1 + 0.05 * bh)))
-    ry2 = min(h, int(round(det.y2 + 0.65 * bh)))
-    if (rx2 - rx1) < 16 or (ry2 - ry1) < 16:
-        return False
-
-    ring = diff[ry1:ry2, rx1:rx2].copy()
-    mask = np.ones(ring.shape, dtype=bool)
-    # Exclude the stone's own narrow upper glow core so ambient aura drift never false-triggers
-    gx1 = max(0, int(round(det.x1 + 0.15 * bw)) - rx1)
-    gx2 = min(ring.shape[1], int(round(det.x2 - 0.15 * bw)) - rx1)
-    gy1 = max(0, int(round(det.y1)) - ry1)
-    gy2 = min(ring.shape[0], int(round(det.y1 + 0.45 * bh)) - ry1)
-    if gx2 > gx1 and gy2 > gy1:
-        mask[gy1:gy2, gx1:gx2] = False
-
-    ring_pixels = ring[mask]
-    if ring_pixels.size < 40:
-        return False
-    burst_count = int(np.sum(ring_pixels > 32))
-    ring_burst_frac = burst_count / float(ring_pixels.size)
-    return burst_count >= 35 and ring_burst_frac >= max(0.095, bg_burst_frac * 4.5)

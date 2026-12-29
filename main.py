@@ -61,7 +61,7 @@ def run_self_test() -> int:
 
     print("\n=== 2. Model Load Check ===")
     onnx_files = sorted(MODELS_DIR.glob("*.onnx"))
-    assert len(onnx_files) >= 8, f"Expected >= 8 ONNX models in {MODELS_DIR}, found {len(onnx_files)}"
+    assert len(onnx_files) >= 2, f"Expected >= 2 ONNX models in {MODELS_DIR}, found {len(onnx_files)}"
     for mf in onnx_files:
         det = OnnxYoloDetector(mf)
         print(f"  [OK] {mf.name} | input={det.input_size}px | providers={det.active_providers}")
@@ -72,7 +72,7 @@ def run_self_test() -> int:
     assert sample1.exists() and sample2.exists(), "Test sample images missing in captures/test_samples/"
 
     cfg = AppConfig.load()
-    test_models = [m for m in ("genel.onnx", "kizil_orman.onnx", "golge.onnx") if (MODELS_DIR / m).exists()]
+    test_models = [m for m in ("genel.onnx", "kizil_orman.onnx") if (MODELS_DIR / m).exists()]
     cfg.active_models = test_models
     cfg.confidence_threshold = 0.30
     multi = MultiModelDetector(cfg)
@@ -264,33 +264,22 @@ def run_self_test() -> int:
     finally:
         engine_test.shutdown()
 
-    print("\n=== 8. Contested-Stone Skip & UI Cleanup Test ===")
-    from src.detectors import Detection, is_stone_contested_by_motion
+    print("\n=== 8. UI & Config Cleanup Verification ===")
+    from src.detectors import Detection
 
     assert not (BASE_DIR / "src" / "notifier.py").exists(), "src/notifier.py should be deleted!"
     assert not hasattr(cfg_disk, "discord_webhook_url"), "Remote notification fields should be removed from AppConfig!"
     assert not hasattr(cfg_disk, "use_horizon_zoom"), "use_horizon_zoom should be removed from AppConfig!"
     assert not hasattr(cfg_disk, "loot_key"), "loot_key should be removed from AppConfig!"
     assert not hasattr(cfg_disk, "auto_pot_enabled"), "auto_pot_enabled should be removed from AppConfig!"
+    assert not hasattr(cfg_disk, "use_atlas_map_scan"), "use_atlas_map_scan should be removed from AppConfig!"
+    assert not hasattr(cfg_disk, "use_patrol_route"), "use_patrol_route should be removed from AppConfig!"
+    assert not hasattr(cfg_disk, "use_zone_lock"), "use_zone_lock should be removed from AppConfig!"
     assert not hasattr(multi, "detect_horizon_tiles"), "detect_horizon_tiles should be removed!"
 
     src_img = cv2.imread(str(sample1))
     assert src_img is not None
-
-    # Test 8b: Contested stone motion filter (quiet untouched stone vs. active melee fight around stone base)
-    dummy_det = Detection(x1=500, y1=320, x2=545, y2=380, score=0.75, model_name="genel.onnx")
-    quiet1 = np.full((720, 1280, 3), (85, 115, 75), dtype=np.uint8)
-    quiet2 = quiet1.copy()
-    # Subtle glow inside top stone core should NOT mark stone contested
-    quiet2[322:345, 512:532] = (140, 160, 120)
-    assert not is_stone_contested_by_motion(quiet1, quiet2, dummy_det), "False contested trigger on quiet untouched stone!"
-
-    fight2 = quiet1.copy()
-    # Simulate active sword slashes, skill flashes, and mobs fighting around stone sides & base
-    cv2.rectangle(fight2, (455, 345), (502, 410), (245, 220, 190), -1)
-    cv2.rectangle(fight2, (542, 345), (595, 412), (240, 200, 175), -1)
-    assert is_stone_contested_by_motion(quiet1, fight2, dummy_det), "Failed to detect contested stone with melee combat ring!"
-    print("  Contested stone filter verified: untouched=False, active melee fight=True.")
+    print("  UI & config cleanup verified cleanly.")
 
     print("\n=== 9. RTX 3070 CUDA Speed, Compact 640x360 Preview & pythonw Launch Check ===")
     cuda_det = OnnxYoloDetector(MODELS_DIR / "genel.onnx")
@@ -435,42 +424,15 @@ def run_self_test() -> int:
         assert nav.is_stone_blacklisted((240, 300)), "World blacklist failed after camera rotation!"
     print("  10d Minimap coord reader, NavGrid mountain raycast & world blacklist verified.")
 
-    print("\n=== 11. Multi-Point Patrol Route & Session Stats Test ===")
+    print("\n=== 11. Session Stats Test ===")
     from src.state_machine import SessionStats
 
-    # 11a: Multi-Point Waypoint Patrol Loop (snap, steering, advance P1->P2->P3->P1, blocked deflection)
-    with tempfile.TemporaryDirectory() as tmp_patrol:
-        p_cfg = AppConfig.load()
-        p_cfg.use_map_navigation = True
-        p_cfg.use_patrol_route = True
-        p_cfg.patrol_waypoints = [[210, 350], [245, 350], [245, 380]]
-        p_cfg.patrol_arrival_radius = 10
-        p_nav = MapNavigator(p_cfg, save_path=Path(tmp_patrol) / "patrol_nav.json")
-        # Start near P2 (242, 351) -> should snap to P2 and immediately advance to P3 (245, 380)!
-        p_nav.player_xy = (242, 351)
-        p_nav.heading_rad = 0.0  # Facing East, P3 is South (+pi/2) -> should turn clockwise ('e')
-        tk_p, td_p, w_sec, p_lbl = p_nav.compute_patrol_step()
-        assert tk_p == "e" and td_p > 0.1 and "P3/3" in p_lbl, f"Unexpected patrol step: {(tk_p, td_p, w_sec, p_lbl)}"
-        # Arrive at P3 -> wraps back to P1 (210, 350)
-        p_nav.player_xy = (244, 378)
-        t_next = p_nav.current_patrol_target()
-        assert t_next is not None and (t_next[0], t_next[1]) == (210, 350) and t_next[2] == 0, f"Patrol failed wrap to P1: {t_next}"
-        # Test blocked-ray deflection during compute_heading_turn
-        p_nav.player_xy = (200, 300)
-        p_nav.heading_rad = 0.0
-        p_nav.record_collision((215, 300), screen_alpha=0.0)
-        tk_def, td_def = p_nav.compute_heading_turn(0.0)
-        assert tk_def in ("q", "e") and td_def > 0.1, f"Blocked patrol heading did not deflect: {(tk_def, td_def)}"
-    print("  11a Multi-point waypoint patrol loop & obstacle deflection verified.")
-
-    # 11b: SessionStats summary check (training infrastructure removed)
     st_stats = SessionStats(active_farm_sec=1800.0, stones_broken=30, total_stone_kill_sec=330.0)
     st_summary = st_stats.summary_text()
     assert "Taş: 30" in st_summary and "60/sa" in st_summary and "Ort 11.0sn" in st_summary, f"Unexpected stats: {st_summary}"
-    print(f"  11b SessionStats verified ({st_summary}).")
+    print(f"  11 SessionStats verified ({st_summary}).")
 
     print("\n=== 12. Quickslot Scancodes & Cleanup Verification (Metin-Only, No Pot/Loot/Zoom) ===")
-    import math
     import threading
     from src.detectors import TargetStatus
     from src.input_controller import InputController
@@ -525,9 +487,8 @@ def run_self_test() -> int:
         hwnd=None,
     )
 
-    print("\n=== 14. 7-Item Upgrade Regression Suite (OCR, Tiers, Atlas A*, Shortcuts, Modal Alarm) ===")
+    print("\n=== 14. Regression Suite (OCR, Tiers, Coords, Shortcuts, Modal Alarm, Profiles) ===")
     from src.bot_check_guard import build_alarm_wav_bytes
-    from src.navigator import AtlasMapModel
 
     # 14a: Real Alfa2 garbled Metin OCR log strings + real monster strings + strict Tier-0 vs Tier-2 selection
     real_metins = [
@@ -564,27 +525,7 @@ def run_self_test() -> int:
     assert picked is near_stone, f"Expected near Tier-0 stone, picked {picked}"
     print("  14a Real Metin/Monster OCR strings & strict Tier-0 proximity selection verified.")
 
-    # 14b: Synthetic AtlasMapModel river + bridge A*, minimap water raycast & >1536 coord rejection
-    atlas_img = np.full((256, 256, 3), (65, 125, 65), dtype=np.uint8)  # walkable green terrain
-    atlas_img[:, 116:140] = (205, 110, 40)                             # vertical blue river across center
-    atlas_img[175:191, 114:142] = (55, 105, 150)                       # brown wooden bridge crossing river
-    atlas_model = AtlasMapModel.build_from_atlas_image(atlas_img, map_id="selftest_river", world_w=1024, world_h=1024, save=False)
-    assert atlas_model.is_ray_blocked((420, 500), (600, 500)), "Atlas failed to block ray across river!"
-    assert not atlas_model.is_ray_blocked((420, 730), (600, 730)), "Atlas falsely blocked ray across bridge!"
-    wp_bridge = atlas_model.find_bridge_waypoint((440, 620), (580, 620), max_path_world=450.0)
-    assert wp_bridge is not None, "Atlas A* failed to find bridge waypoint around river!"
-
-    # Minimap ray water check
-    mm_test = np.full((1032, 1920, 3), (60, 115, 65), dtype=np.uint8)
-    mm_test[125:145, 1825:1855] = (210, 100, 35)  # blue water patch east of minimap center (1815, 135)
-    nav14 = MapNavigator(AppConfig.load(), save_path=Path(LOGS_DIR) / ".selftest_nav14.json")
-    nav14.minimap_center = (1815, 135)
-    nav14.heading_rad = 0.0
-    assert nav14.is_minimap_ray_water_or_cliff(mm_test, 0.0, 35.0), "Minimap ray failed to detect water!"
-    assert not nav14.is_minimap_ray_water_or_cliff(mm_test, math.pi, 35.0), "Minimap ray falsely flagged clear west!"
-    assert nav14.is_minimap_water_ahead(mm_test), "is_minimap_water_ahead failed to detect water ahead!"
-
-    # >1536 coordinate clamp test
+    # 14b: >1536 coordinate clamp test
     synth_bad = np.full((1032, 1920, 3), (40, 60, 45), dtype=np.uint8)
     bad_digits = {"7": _RAW_DIGITS["7"], "3": _RAW_DIGITS["3a"], "5": _RAW_DIGITS["5"]}
     cx_b = 1805
@@ -606,8 +547,7 @@ def run_self_test() -> int:
         cx_b += len(rows[0]) + 1
     bad_c, _ = MinimapCoordReader().read(synth_bad)
     assert bad_c is None, f"Expected >1536 glitch coord (240, 7335) to be rejected, got {bad_c}"
-    (Path(LOGS_DIR) / ".selftest_nav14.json").unlink(missing_ok=True)
-    print(f"  14b Atlas river/bridge A* (wp={wp_bridge}), minimap water raycast & >1536 clamp verified.")
+    print("  14b >1536 coord clamp verified.")
 
     # 14c: Zero-CMD native .lnk shortcuts & 'm' scancode
     import ctypes
@@ -667,7 +607,7 @@ def run_self_test() -> int:
     assert side_stone in kept_14e, f"Real side-by-side Metin stone was falsely excluded: {kept_14e}"
     print("  14e Mounted player/horse center exclusion verified (self rejected, side stone kept).")
 
-    # 14f: Top-right Discord/Instagram/HUD click shield + 360° minimap inland water escape
+    # 14f: Top-right Discord/Instagram/HUD click shield
     from src.detectors import is_in_top_right_hud
 
     assert is_in_top_right_hud(1660, 145, 1920, 1032), "Discord button not blocked!"
@@ -675,16 +615,7 @@ def run_self_test() -> int:
     assert is_in_top_right_hud(1450, 80, 1920, 1032), "Top icon bar not blocked!"
     assert not is_in_top_right_hud(960, 500, 1920, 1032), "Center playfield falsely blocked!"
     assert not is_in_top_right_hud(1500, 350, 1920, 1032), "Right playfield below HUD falsely blocked!"
-
-    esc_mm = np.full((1032, 1920, 3), (60, 120, 65), dtype=np.uint8)  # walkable green land everywhere
-    esc_mm[75:195, 1816:1895] = (205, 110, 40)                        # blue water across entire East half
-    esc_nav = MapNavigator(AppConfig.load(), save_path=Path(LOGS_DIR) / ".selftest_esc.json")
-    esc_nav.minimap_center = (1815, 135)
-    assert esc_nav.is_minimap_water_near(esc_mm, radius_px=24), "Failed to detect nearby water!"
-    inland_ang = esc_nav.find_safest_inland_heading(esc_mm)
-    assert inland_ang is not None and math.cos(inland_ang) < -0.5, f"Expected West inland escape angle, got {inland_ang}"
-    (Path(LOGS_DIR) / ".selftest_esc.json").unlink(missing_ok=True)
-    print(f"  14f Discord/Instagram HUD shield & 360° inland escape (ang={inland_ang:.2f} rad) verified.")
+    print("  14f Discord/Instagram HUD shield verified.")
 
     # 14g: Never leave live Metin mid-kill (galloping freely, stalled, OR damaged) — real3 shifted 68% HP panel
     r1_p = BASE_DIR / "captures" / "alerts" / "alarm_20261217_204946.png"
@@ -722,18 +653,8 @@ def run_self_test() -> int:
     assert tier_det.select_nearest([t2_stone, t1_stone], 1920, 1032) is t1_stone
     assert tier_det.select_nearest([t2_stone], 1920, 1032) is t2_stone, "Tier-2 distant stone dropped when alone!"
 
-    clean_mm_p = BASE_DIR / "captures" / "alerts" / "alarm_20261217_200523.png"
-    if clean_mm_p.exists():
-        c_img = cv2.imread(str(clean_mm_p))
-        nav_14j = MapNavigator(AppConfig.load(), save_path=Path(LOGS_DIR) / ".selftest_14j.json")
-        _, mmc_j = nav_14j.coord_reader.read(c_img)
-        nav_14j.minimap_center = mmc_j
-        blocked_j = sum(nav_14j.is_minimap_ray_water_or_cliff(c_img, k * math.pi / 8.0, 38.0) for k in range(16))
-        (Path(LOGS_DIR) / ".selftest_14j.json").unlink(missing_ok=True)
-        assert blocked_j == 0, f"Expected 0 false-blocked directions on dry land minimap, got {blocked_j}/16!"
-
     assert abs(AppConfig.load().roam_walk_duration_sec - 4.0) < 0.05, f"Expected 4.0s relocation walk, got {AppConfig.load().roam_walk_duration_sec}"
-    print("  14j Tiered fallback (0>1>2), zero forest-shadow false blocks & 4s relocation verified.")
+    print("  14j Tiered fallback (0>1>2) & 4s relocation verified.")
 
     # 14k: Live 89.5% HP Metin panel lock & SEARCHING active-Metin HP-bar guard
     live4_p = BASE_DIR / "captures" / "alerts" / "alarm_20261219_171050.png"
@@ -760,8 +681,7 @@ def run_self_test() -> int:
         eng_14k.shutdown()
     print("  14k Live 89.5% HP lock & active-HP-bar SEARCHING guard verified.")
 
-    # 14l: Atlas auto-scan disabled & flickering unconfirmed tree blacklists + advances to ROAMING (never freezes!)
-    assert AppConfig.load().use_atlas_map_scan is False, "Expected corrupted auto M-map scan to be disabled!"
+    # 14l: Flickering unconfirmed tree blacklists + advances to ROAMING (never freezes!)
     cfg_l = AppConfig.load()
     cfg_l.skip_contested_stones = False
     cfg_l.verify_target_name_ocr = False

@@ -186,7 +186,6 @@ class AppGUI:
         cfg = self.config
         cfg.use_hp_bar_detection = True
         cfg.use_map_navigation = True
-        cfg.use_atlas_map_scan = False
         cfg.verify_target_name_ocr = True
         cfg.skip_contested_stones = True
         cfg.camera_rotate_mode = "q_e"

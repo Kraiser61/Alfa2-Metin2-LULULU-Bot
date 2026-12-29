@@ -119,14 +119,6 @@ class AppConfig:
     alarm_sound_enabled: bool = True
     verify_target_name_ocr: bool = True
     use_map_navigation: bool = True
-    use_atlas_map_scan: bool = False
-    use_zone_lock: bool = False
-    zone_center_x: int = 0
-    zone_center_y: int = 0
-    zone_radius: int = 130
-    use_patrol_route: bool = False
-    patrol_waypoints: list[list[int]] = field(default_factory=list)
-    patrol_arrival_radius: int = 10
 
     @classmethod
     def load(cls, path: Path = CONFIG_PATH) -> "AppConfig":

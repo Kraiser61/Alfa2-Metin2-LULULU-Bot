@@ -1,14 +1,12 @@
 """3D ground-plane distance estimation, live minimap (X,Y) reader, and persistent NavGrid obstacle navigator."""
 from __future__ import annotations
 
-import heapq
 import json
 import math
-import re
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Callable, Optional
+from typing import Any, Optional
 
 import cv2
 import numpy as np
@@ -201,254 +199,6 @@ class MinimapCoordReader:
         return None, None
 
 
-def _sanitize_map_id(raw_id: str) -> str:
-    cleaned = re.sub(r"[^a-zA-Z0-9_-]+", "_", (raw_id or "").strip().lower()).strip("_")
-    return cleaned[:48] or "default"
-
-
-class AtlasMapModel:
-    """Walkability mask extracted from Alfa2's in-game 'M' Big Map (Atlas) with bridge A* routing."""
-
-    GRID_STEP = 4
-
-    def __init__(
-        self,
-        walkable_mask: np.ndarray,
-        map_id: str = "default",
-        world_w: int = 1024,
-        world_h: int = 1024,
-    ) -> None:
-        self.map_id = _sanitize_map_id(map_id)
-        self.world_w = max(64, int(world_w))
-        self.world_h = max(64, int(world_h))
-        self.walkable_mask = (walkable_mask > 0).astype(np.uint8)
-        self.grid_h, self.grid_w = self.walkable_mask.shape[:2]
-
-    def save_mask(self, directory: Path = MAPS_DIR) -> Path:
-        directory.mkdir(parents=True, exist_ok=True)
-        out = directory / f"atlas_{self.map_id}_mask.png"
-        cv2.imwrite(str(out), self.walkable_mask * 255)
-        return out
-
-    @classmethod
-    def build_from_atlas_image(
-        cls,
-        atlas_bgr: np.ndarray,
-        map_id: str = "default",
-        world_w: int = 1024,
-        world_h: int = 1024,
-        save: bool = True,
-    ) -> "AtlasMapModel":
-        b = atlas_bgr[:, :, 0].astype(np.int16)
-        g = atlas_bgr[:, :, 1].astype(np.int16)
-        r = atlas_bgr[:, :, 2].astype(np.int16)
-        max_c = np.maximum(np.maximum(r, g), b)
-
-        # Detect rivers / lakes (blue-dominant) and dark cliffs/voids
-        is_water = (b > r + 18) & (b > g + 8) & (b >= 45)
-        is_cliff = max_c < 38
-
-        # Rescue brown wooden / dirt bridges and neutral gray stone bridges over rivers
-        is_brown_bridge = (r >= 75) & (r >= g - 4) & (g >= b - 4) & ((r - b) >= 18) & (max_c <= 220)
-        is_stone_bridge = (np.abs(r - g) <= 18) & (np.abs(g - b) <= 18) & (g >= 95) & (g <= 200)
-        is_bridge = is_brown_bridge | is_stone_bridge
-
-        walkable_full = ((~(is_water | is_cliff)) | is_bridge).astype(np.uint8)
-
-        gw = max(16, world_w // cls.GRID_STEP)
-        gh = max(16, world_h // cls.GRID_STEP)
-        # Area downsample so thin 1-2px bridge lines survive while wide rivers remain blocked
-        small = cv2.resize(walkable_full.astype(np.float32), (gw, gh), interpolation=cv2.INTER_AREA)
-        mask = (small >= 0.45).astype(np.uint8)
-
-        # Ensure bridge continuity isn't broken by single-pixel antialiasing
-        bridge_small = cv2.resize(is_bridge.astype(np.float32), (gw, gh), interpolation=cv2.INTER_AREA)
-        mask[bridge_small >= 0.25] = 1
-
-        model = cls(mask, map_id=map_id, world_w=world_w, world_h=world_h)
-        if save:
-            try:
-                model.save_mask()
-            except Exception:
-                pass
-        return model
-
-    @classmethod
-    def extract_from_before_after(
-        cls,
-        before_bgr: np.ndarray,
-        after_bgr: np.ndarray,
-        ocr_fn: Optional[Callable[[np.ndarray], str]] = None,
-        map_id: Optional[str] = None,
-        world_w: int = 1024,
-        world_h: int = 1024,
-    ) -> Optional["AtlasMapModel"]:
-        if before_bgr is None or after_bgr is None or before_bgr.shape != after_bgr.shape:
-            return None
-        h, w = after_bgr.shape[:2]
-        diff = cv2.absdiff(before_bgr, after_bgr)
-        diff_gray = cv2.cvtColor(diff, cv2.COLOR_BGR2GRAY)
-        changed = (diff_gray > 22).astype(np.uint8)
-        kernel = np.ones((7, 7), dtype=np.uint8)
-        closed = cv2.morphologyEx(changed, cv2.MORPH_CLOSE, kernel)
-        contours, _ = cv2.findContours(closed, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-        if not contours:
-            return None
-
-        best_rect: Optional[tuple[int, int, int, int]] = None
-        best_area = 0
-        min_area = int(w * h * 0.08)
-        for cnt in contours:
-            x, y, rw, rh = cv2.boundingRect(cnt)
-            area = rw * rh
-            if area < min_area or rw < int(w * 0.22) or rh < int(h * 0.22):
-                continue
-            aspect = rw / float(max(1, rh))
-            if not (0.65 <= aspect <= 1.55):
-                continue
-            if area > best_area:
-                best_area = area
-                best_rect = (x, y, rw, rh)
-        if best_rect is None:
-            return None
-
-        x, y, rw, rh = best_rect
-        crop = after_bgr[y : y + rh, x : x + rw]
-        if crop.size == 0:
-            return None
-
-        detected_id = map_id or "default"
-        if map_id is None and ocr_fn is not None and rh >= 80:
-            try:
-                title_crop = crop[: max(24, int(rh * 0.09)), :]
-                raw_title = ocr_fn(title_crop)
-                if raw_title and raw_title.strip():
-                    detected_id = _sanitize_map_id(raw_title)
-            except Exception:
-                pass
-
-        # Crop inner map slightly inside the decorative title bar/frame border
-        pad_t = int(rh * 0.07)
-        pad_s = int(rw * 0.03)
-        inner = crop[pad_t : max(pad_t + 32, rh - pad_s), pad_s : max(pad_s + 32, rw - pad_s)]
-        if inner.size == 0:
-            inner = crop
-        return cls.build_from_atlas_image(inner, map_id=detected_id, world_w=world_w, world_h=world_h, save=True)
-
-    def _world_to_grid(self, wx: int, wy: int) -> tuple[int, int]:
-        gx = max(0, min(self.grid_w - 1, int(wx) // self.GRID_STEP))
-        gy = max(0, min(self.grid_h - 1, int(wy) // self.GRID_STEP))
-        return gx, gy
-
-    def _grid_to_world(self, gx: int, gy: int) -> tuple[int, int]:
-        return gx * self.GRID_STEP + self.GRID_STEP // 2, gy * self.GRID_STEP + self.GRID_STEP // 2
-
-    def is_cell_walkable(self, gx: int, gy: int) -> bool:
-        if 0 <= gx < self.grid_w and 0 <= gy < self.grid_h:
-            return bool(self.walkable_mask[gy, gx])
-        return False
-
-    def is_ray_blocked(self, start_xy: tuple[int, int], end_xy: tuple[int, int]) -> bool:
-        sx, sy = self._world_to_grid(*start_xy)
-        ex, ey = self._world_to_grid(*end_xy)
-        if (sx, sy) == (ex, ey):
-            return False
-        cells = bresenham_cells(sx, sy, ex, ey)
-        if len(cells) <= 2:
-            return False
-        for gx, gy in cells[1:-1]:
-            if not self.is_cell_walkable(gx, gy):
-                return True
-        return False
-
-    def find_bridge_waypoint(
-        self,
-        start_xy: tuple[int, int],
-        end_xy: tuple[int, int],
-        max_path_world: float = 95.0,
-    ) -> Optional[tuple[int, int]]:
-        """Bounded 8-connected A* returning an intermediate walkable waypoint across a bridge."""
-        sg = self._world_to_grid(*start_xy)
-        eg = self._world_to_grid(*end_xy)
-        if sg == eg:
-            return None
-
-        # Snap start/end gently to nearest walkable cell if sitting right on shoreline edge
-        def _nearest_walkable(pt: tuple[int, int]) -> Optional[tuple[int, int]]:
-            if self.is_cell_walkable(*pt):
-                return pt
-            for rad in (1, 2):
-                for dy in range(-rad, rad + 1):
-                    for dx in range(-rad, rad + 1):
-                        cand = (pt[0] + dx, pt[1] + dy)
-                        if self.is_cell_walkable(*cand):
-                            return cand
-            return None
-
-        s_node = _nearest_walkable(sg)
-        e_node = _nearest_walkable(eg)
-        if s_node is None or e_node is None:
-            return None
-
-        max_cost = max_path_world / float(self.GRID_STEP)
-        open_heap: list[tuple[float, float, tuple[int, int]]] = []
-        heapq.heappush(open_heap, (math.hypot(e_node[0] - s_node[0], e_node[1] - s_node[1]), 0.0, s_node))
-        came_from: dict[tuple[int, int], tuple[int, int]] = {}
-        g_score: dict[tuple[int, int], float] = {s_node: 0.0}
-        neighbors = (
-            (-1, 0, 1.0), (1, 0, 1.0), (0, -1, 1.0), (0, 1, 1.0),
-            (-1, -1, 1.414), (1, -1, 1.414), (-1, 1, 1.414), (1, 1, 1.414),
-        )
-        expansions = 0
-        found = False
-        while open_heap and expansions < 4500:
-            _, cur_g, cur = heapq.heappop(open_heap)
-            if cur == e_node:
-                found = True
-                break
-            if cur_g > g_score.get(cur, 1e9) + 1e-6:
-                continue
-            expansions += 1
-            for dx, dy, step_c in neighbors:
-                nx, ny = cur[0] + dx, cur[1] + dy
-                if not self.is_cell_walkable(nx, ny):
-                    continue
-                ng = cur_g + step_c
-                if ng > max_cost:
-                    continue
-                if ng < g_score.get((nx, ny), 1e9):
-                    g_score[(nx, ny)] = ng
-                    came_from[(nx, ny)] = cur
-                    f = ng + math.hypot(e_node[0] - nx, e_node[1] - ny)
-                    heapq.heappush(open_heap, (f, ng, (nx, ny)))
-
-        if not found:
-            return None
-
-        path: list[tuple[int, int]] = [e_node]
-        cur = e_node
-        while cur in came_from:
-            cur = came_from[cur]
-            path.append(cur)
-        path.reverse()
-        if len(path) <= 2:
-            return None
-
-        # Pick the first waypoint that bends significantly away from the blocked straight line (bridge entry)
-        sx, sy = s_node
-        ex, ey = e_node
-        line_len = max(1e-6, math.hypot(ex - sx, ey - sy))
-        best_idx = min(len(path) - 2, max(1, len(path) // 3))
-        max_dev = -1.0
-        for idx in range(1, len(path) - 1):
-            px, py = path[idx]
-            dev = abs((ey - sy) * px - (ex - sx) * py + ex * sy - ey * sx) / line_len
-            if dev > max_dev:
-                max_dev = dev
-                best_idx = idx
-        return self._grid_to_world(*path[best_idx])
-
-
 class MapNavigator:
     """Persistent self-learning obstacle/walkable grid, camera yaw tracker, and world-space blacklist."""
 
@@ -457,11 +207,8 @@ class MapNavigator:
 
     def __init__(self, config: AppConfig, save_path: Optional[Path] = None) -> None:
         self.config = config
-        self._explicit_save_path = save_path is not None
-        self.current_map_id: str = "default"
         self.save_path = Path(save_path) if save_path is not None else (MAPS_DIR / "nav_default.json")
         self.coord_reader = MinimapCoordReader()
-        self.atlas: Optional[AtlasMapModel] = None
 
         self.player_xy: Optional[tuple[int, int]] = None
         self.minimap_center: Optional[tuple[int, int]] = None
@@ -471,12 +218,8 @@ class MapNavigator:
 
         self._prev_horizon_strip: Optional[np.ndarray] = None
         self._move_anchor: Optional[tuple[int, int, float, float]] = None  # (wx, wy, ts, alpha)
-        self._patrol_idx: int = 0
-        self._patrol_snapped: bool = False
         self._last_turn_key: Optional[str] = None
         self._e_yaw_sign: float = 1.0
-        self._recent_positions: list[tuple[int, int, float]] = []
-        self._cruise_heading_rad: Optional[float] = None
 
         self.walkable: dict[tuple[int, int], int] = {}
         self.blocked: dict[tuple[int, int], int] = {}
@@ -485,7 +228,6 @@ class MapNavigator:
 
         self._dirty: bool = False
         self._last_save_ts: float = time.time()
-        self._blue_dungeon_cache: tuple[float, Optional[tuple[int, int]], bool] = (0.0, None, False)
         self._load()
 
     @property
@@ -520,19 +262,6 @@ class MapNavigator:
         except Exception:
             pass
 
-    def switch_map_profile(self, map_id: str) -> None:
-        safe_id = _sanitize_map_id(map_id)
-        if safe_id == self.current_map_id:
-            return
-        self.save(force=True)
-        self.current_map_id = safe_id
-        self.walkable.clear()
-        self.blocked.clear()
-        self.clear_blacklists()
-        if not self._explicit_save_path:
-            self.save_path = MAPS_DIR / f"nav_{safe_id}.json"
-            self._load()
-
     def save(self, force: bool = False) -> None:
         if not force and (not self._dirty or (time.time() - self._last_save_ts) < 60.0):
             return
@@ -563,85 +292,11 @@ class MapNavigator:
         self._prev_horizon_strip = None
         self._move_anchor = None
         self._pending_jump_samples.clear()
-        self._patrol_snapped = False
         self._last_turn_key = None
-        self._recent_positions.clear()
-        self._cruise_heading_rad = None
 
     def notify_camera_turn(self, key: str) -> None:
         if key in ("q", "e"):
             self._last_turn_key = key
-
-    def current_patrol_target(self) -> Optional[tuple[int, int, int, int]]:
-        if not self.config.use_patrol_route or not self.config.patrol_waypoints:
-            return None
-        wps = self.config.patrol_waypoints
-        n = len(wps)
-        if self.player_xy is not None:
-            px, py = self.player_xy
-            if not self._patrol_snapped:
-                self._patrol_idx = min(range(n), key=lambda i: math.hypot(wps[i][0] - px, wps[i][1] - py))
-                self._patrol_snapped = True
-            self._patrol_idx %= n
-            tx, ty = int(wps[self._patrol_idx][0]), int(wps[self._patrol_idx][1])
-            arrive_r = max(5.0, float(self.config.patrol_arrival_radius))
-            if math.hypot(tx - px, ty - py) <= arrive_r and n > 1:
-                self._patrol_idx = (self._patrol_idx + 1) % n
-                tx, ty = int(wps[self._patrol_idx][0]), int(wps[self._patrol_idx][1])
-            return (tx, ty, self._patrol_idx, n)
-        self._patrol_idx %= n
-        return (int(wps[self._patrol_idx][0]), int(wps[self._patrol_idx][1]), self._patrol_idx, n)
-
-    def compute_heading_turn(
-        self, target_angle_rad: float, frame_bgr: Optional[np.ndarray] = None
-    ) -> tuple[Optional[str], float]:
-        """Compute camera turn key ('q'/'e') and duration to face target_angle_rad while avoiding obstacles."""
-        if self.heading_rad is None:
-            return None, 0.0
-        if self.player_xy is not None:
-            px, py = self.player_xy
-            probe_xy = (
-                int(round(px + math.cos(target_angle_rad) * 16.0)),
-                int(round(py + math.sin(target_angle_rad) * 16.0)),
-            )
-            mm_sc = self._minimap_wedge_openness(frame_bgr, target_angle_rad) if frame_bgr is not None else 0.0
-            if self.is_ray_blocked(probe_xy) or mm_sc < -0.25:
-                l_ang = wrap_angle(target_angle_rad - 0.85)
-                r_ang = wrap_angle(target_angle_rad + 0.85)
-                l_sc = self._navgrid_direction_score(l_ang, 16.0) + (
-                    2.0 * self._minimap_wedge_openness(frame_bgr, l_ang) if frame_bgr is not None else 0.0
-                )
-                r_sc = self._navgrid_direction_score(r_ang, 16.0) + (
-                    2.0 * self._minimap_wedge_openness(frame_bgr, r_ang) if frame_bgr is not None else 0.0
-                )
-                target_angle_rad = l_ang if l_sc >= r_sc else r_ang
-        err = wrap_angle(target_angle_rad - self.heading_rad)
-        if abs(err) <= 0.24:
-            return None, 0.0
-        turn_key = "e" if (err * self._e_yaw_sign) > 0 else "q"
-        turn_dur = min(0.65, max(0.12, abs(err) * 0.28))
-        return turn_key, turn_dur
-
-    def compute_patrol_step(
-        self, frame_bgr: Optional[np.ndarray] = None
-    ) -> tuple[Optional[str], float, float, str]:
-        """Return (turn_key, turn_duration, walk_seconds, status_label) toward active patrol waypoint."""
-        info = self.current_patrol_target()
-        if info is None:
-            return None, 0.0, 0.0, ""
-        tx, ty, idx, total = info
-        label = f"Rota P{idx + 1}/{total} ({tx},{ty})"
-        if self.player_xy is None:
-            return None, 0.0, 2.0, label
-        dx = tx - self.player_xy[0]
-        dy = ty - self.player_xy[1]
-        dist = math.hypot(dx, dy)
-        if self.heading_rad is None:
-            return None, 0.0, min(1.6, max(1.0, dist * 0.15)), f"{label} [Yön Kalibrasyonu]"
-        desired = math.atan2(dy, dx)
-        t_key, t_dur = self.compute_heading_turn(desired, frame_bgr)
-        walk_sec = min(4.5, max(1.1, dist * 0.16))
-        return t_key, t_dur, walk_sec, label
 
     def _update_optical_yaw(self, frame_bgr: np.ndarray) -> bool:
         """Update camera heading via horizon phase correlation; returns True if a large rotation occurred."""
@@ -717,22 +372,15 @@ class MapNavigator:
                 if spread > 25.0:
                     self._pending_jump_samples = self._pending_jump_samples[-2:]
                     return self.player_xy
-                # Confirmed map teleport / warp (keep existing atlas to prevent repeated M flashes on OCR glitches)
+                # Confirmed map teleport / warp
                 self._pending_jump_samples.clear()
                 self._move_anchor = None
-                self._recent_positions.clear()
-                self._cruise_heading_rad = None
                 self.clear_blacklists()
             else:
                 self._pending_jump_samples.clear()
 
         self.player_xy = (wx, wy)
         self._last_valid_xy_ts = now
-
-        # Breadcrumb trail for anti-loop / anti-backtracking roaming
-        if not self._recent_positions or math.hypot(wx - self._recent_positions[-1][0], wy - self._recent_positions[-1][1]) >= 4.0:
-            self._recent_positions.append((wx, wy, now))
-        self._recent_positions = [(rx, ry, rt) for (rx, ry, rt) in self._recent_positions if (now - rt) <= 90.0][-24:]
 
         # Record traversed walkable cell
         if self.config.use_map_navigation:
@@ -860,11 +508,9 @@ class MapNavigator:
         self.save(force=False)
 
     def is_ray_blocked(self, target_world_xy: Optional[tuple[int, int]]) -> bool:
-        """Return True if straight-line path from player to target crosses confirmed blocked cells or atlas water."""
+        """Return True if straight-line path from player to target crosses confirmed blocked cells."""
         if not self.config.use_map_navigation or self.player_xy is None or target_world_xy is None:
             return False
-        if self.atlas is not None and self.atlas.is_ray_blocked(self.player_xy, target_world_xy):
-            return True
         start_c = self._to_cell(*self.player_xy)
         end_c = self._to_cell(*target_world_xy)
         if start_c == end_c:
@@ -880,208 +526,6 @@ class MapNavigator:
     @staticmethod
     def _is_minimap_water_pixel(b_v: int, g_v: int, r_v: int) -> bool:
         return (b_v > r_v + 14) and (b_v >= g_v + 4) and (b_v >= 45)
-
-    def is_blue_dungeon_minimap(self, frame_bgr: Optional[np.ndarray]) -> bool:
-        """Return True if >=65% of the non-dark minimap disk is blue-tinted (e.g. Sürgün Mağarası ice cave)."""
-        if frame_bgr is None or self.minimap_center is None:
-            return False
-        now = time.time()
-        c_ts, c_mc, c_val = self._blue_dungeon_cache
-        if c_mc == self.minimap_center and (now - c_ts) < 2.0:
-            return c_val
-        h, w = frame_bgr.shape[:2]
-        mcx, mcy = self.minimap_center
-        if not (55 <= mcx < w - 10 and 55 <= mcy < h - 10):
-            return False
-        non_dark = 0
-        blue_px = 0
-        for k in range(16):
-            ang = k * (2.0 * math.pi / 16.0)
-            ca, sa = math.cos(ang), math.sin(ang)
-            for r in range(8, 43, 4):
-                px = int(round(mcx + ca * r))
-                py = int(round(mcy + sa * r))
-                if not (0 <= px < w and 0 <= py < h):
-                    break
-                b_v, g_v, r_v = int(frame_bgr[py, px, 0]), int(frame_bgr[py, px, 1]), int(frame_bgr[py, px, 2])
-                if r_v > 140 and g_v < 58 and b_v < 58:
-                    continue
-                if max(r_v, g_v, b_v) >= 38:
-                    non_dark += 1
-                    if self._is_minimap_water_pixel(b_v, g_v, r_v):
-                        blue_px += 1
-        is_dungeon = (non_dark >= 36) and ((blue_px / float(non_dark)) >= 0.65)
-        self._blue_dungeon_cache = (now, self.minimap_center, is_dungeon)
-        return is_dungeon
-
-    def is_minimap_ray_water_or_cliff(
-        self, frame_bgr: np.ndarray, angle_rad: float, dist_world: float
-    ) -> bool:
-        """Return True if >= 3 consecutive minimap samples along angle_rad hit water (clamped inside rim)."""
-        if frame_bgr is None or self.minimap_center is None:
-            return False
-        if self.is_blue_dungeon_minimap(frame_bgr):
-            return False
-        h, w = frame_bgr.shape[:2]
-        mcx, mcy = self.minimap_center
-        if not (55 <= mcx < w - 10 and 55 <= mcy < h - 10):
-            return False
-        max_r = min(38, max(12, int(round(dist_world * 1.0))))
-        ca, sa = math.cos(angle_rad), math.sin(angle_rad)
-        streak = 0
-        for r in range(8, max_r + 1, 2):
-            px = int(round(mcx + ca * r))
-            py = int(round(mcy + sa * r))
-            if not (0 <= px < w and 0 <= py < h):
-                break
-            b_v, g_v, r_v = int(frame_bgr[py, px, 0]), int(frame_bgr[py, px, 1]), int(frame_bgr[py, px, 2])
-            if r_v > 140 and g_v < 58 and b_v < 58:
-                streak = 0
-                continue
-            if self._is_minimap_water_pixel(b_v, g_v, r_v):
-                streak += 1
-                if streak >= 3:
-                    return True
-            else:
-                streak = 0
-        return False
-
-    def is_minimap_water_ahead(self, frame_bgr: np.ndarray) -> bool:
-        """Return True if >= 2 consecutive minimap samples ahead along heading_rad hit water (out to ~16m)."""
-        if frame_bgr is None or self.minimap_center is None or self.heading_rad is None:
-            return False
-        if self.is_blue_dungeon_minimap(frame_bgr):
-            return False
-        h, w = frame_bgr.shape[:2]
-        mcx, mcy = self.minimap_center
-        if not (55 <= mcx < w - 10 and 55 <= mcy < h - 10):
-            return False
-        ca, sa = math.cos(self.heading_rad), math.sin(self.heading_rad)
-        streak = 0
-        for r in range(6, 21, 2):
-            px = int(round(mcx + ca * r))
-            py = int(round(mcy + sa * r))
-            if not (0 <= px < w and 0 <= py < h):
-                break
-            b_v, g_v, r_v = int(frame_bgr[py, px, 0]), int(frame_bgr[py, px, 1]), int(frame_bgr[py, px, 2])
-            if r_v > 140 and g_v < 58 and b_v < 58:
-                streak = 0
-                continue
-            if self._is_minimap_water_pixel(b_v, g_v, r_v):
-                streak += 1
-                if streak >= 2:
-                    return True
-            else:
-                streak = 0
-        return False
-
-    def is_minimap_water_near(self, frame_bgr: np.ndarray, radius_px: int = 24) -> bool:
-        """Return True if any of 16 directions around minimap center has >= 2 consecutive water pixels nearby."""
-        if frame_bgr is None or self.minimap_center is None:
-            return False
-        if self.is_blue_dungeon_minimap(frame_bgr):
-            return False
-        h, w = frame_bgr.shape[:2]
-        mcx, mcy = self.minimap_center
-        if not (55 <= mcx < w - 10 and 55 <= mcy < h - 10):
-            return False
-        max_r = max(12, min(44, int(radius_px)))
-        for k in range(16):
-            ang = k * (2.0 * math.pi / 16.0)
-            ca, sa = math.cos(ang), math.sin(ang)
-            streak = 0
-            for r in range(6, max_r + 1, 3):
-                px = int(round(mcx + ca * r))
-                py = int(round(mcy + sa * r))
-                if not (0 <= px < w and 0 <= py < h):
-                    break
-                b_v, g_v, r_v = int(frame_bgr[py, px, 0]), int(frame_bgr[py, px, 1]), int(frame_bgr[py, px, 2])
-                if r_v > 140 and g_v < 58 and b_v < 58:
-                    streak = 0
-                    continue
-                if self._is_minimap_water_pixel(b_v, g_v, r_v):
-                    streak += 1
-                    if streak >= 2:
-                        return True
-                else:
-                    streak = 0
-        return False
-
-    def find_safest_inland_heading(self, frame_bgr: np.ndarray) -> Optional[float]:
-        """360-degree minimap + NavGrid + Atlas scan returning the safest open inland world heading (rad)."""
-        if frame_bgr is None or self.minimap_center is None:
-            return None
-        h, w = frame_bgr.shape[:2]
-        mcx, mcy = self.minimap_center
-        if not (55 <= mcx < w - 10 and 55 <= mcy < h - 10):
-            return None
-
-        raw_scores: list[float] = []
-        angles: list[float] = []
-        for k in range(16):
-            ang = wrap_angle(k * (2.0 * math.pi / 16.0))
-            angles.append(ang)
-            score = 0.0
-            for da in (-0.18, 0.0, 0.18):
-                ca, sa = math.cos(ang + da), math.sin(ang + da)
-                for r in range(8, 45, 3):
-                    px = int(round(mcx + ca * r))
-                    py = int(round(mcy + sa * r))
-                    if not (0 <= px < w and 0 <= py < h):
-                        break
-                    b_v, g_v, r_v = int(frame_bgr[py, px, 0]), int(frame_bgr[py, px, 1]), int(frame_bgr[py, px, 2])
-                    is_red = r_v > 140 and g_v < 58 and b_v < 58
-                    if is_red:
-                        score += 1.5
-                        continue
-                    if self._is_minimap_water_pixel(b_v, g_v, r_v):
-                        score -= 4.0
-                        if r <= 24:
-                            score -= 6.0
-                    else:
-                        v = max(r_v, g_v, b_v)
-                        if v < 38:
-                            score -= 2.5
-                        elif v >= 48:
-                            score += 1.5
-            score += self._navgrid_direction_score(ang, 22.0)
-            if self.atlas is not None and self.player_xy is not None:
-                px_w, py_w = self.player_xy
-                probe = (
-                    int(round(px_w + math.cos(ang) * 24.0)),
-                    int(round(py_w + math.sin(ang) * 24.0)),
-                )
-                score += -4.0 if self.atlas.is_ray_blocked(self.player_xy, probe) else 1.2
-            raw_scores.append(score)
-
-        # Circular smoothing picks the CENTER of the widest open inland arc (perpendicular away from water)
-        best_ang: Optional[float] = None
-        best_score = -1e9
-        for k in range(16):
-            smooth_sc = (
-                0.40 * raw_scores[k]
-                + 0.20 * (raw_scores[(k - 1) % 16] + raw_scores[(k + 1) % 16])
-                + 0.08 * (raw_scores[(k - 2) % 16] + raw_scores[(k + 2) % 16])
-                + 0.02 * (raw_scores[(k - 3) % 16] + raw_scores[(k + 3) % 16])
-            )
-            if smooth_sc > best_score:
-                best_score = smooth_sc
-                best_ang = angles[k]
-        return best_ang
-
-    def is_outside_zone(self, world_xy: Optional[tuple[int, int]]) -> bool:
-        """Return True if Zone Lock is enabled and world_xy lies outside the user's farming radius."""
-        if not self.config.use_zone_lock or self.config.zone_radius <= 0:
-            return False
-        if self.config.zone_center_x == 0 and self.config.zone_center_y == 0:
-            return False
-        if world_xy is None:
-            return False
-        dist = math.hypot(
-            world_xy[0] - self.config.zone_center_x,
-            world_xy[1] - self.config.zone_center_y,
-        )
-        return dist > float(self.config.zone_radius)
 
     def _minimap_wedge_openness(self, frame_bgr: np.ndarray, angle_rad: float) -> float:
         """Sample circular minimap along angle_rad to score open walkable terrain vs dark cliffs/water."""
