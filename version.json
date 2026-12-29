@@ -1,0 +1,9 @@
+{
+    "version":  "4.0.5",
+    "repo":  "Kraiser61/Alfa2-Metin2-LULULU-Bot",
+    "version_url":  "https://github.com/Kraiser61/Alfa2-Metin2-LULULU-Bot/releases/latest/download/version.json",
+    "zip_url":  "https://github.com/Kraiser61/Alfa2-Metin2-LULULU-Bot/releases/download/v4.0.5/lululu_patch_v4.0.5.zip",
+    "sha256":  "538A9798C75DE5AC4518D56A5E788D37DB731F00BF02B0BC74651D88D9A6B99F",
+    "deps_changed":  false,
+    "notes":  "Kullanilmayan eski dosya ve kodlar temizlendi."
+}
