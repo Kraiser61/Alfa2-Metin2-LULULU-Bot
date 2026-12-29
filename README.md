@@ -30,14 +30,13 @@
 
 ## Kurulum (Sadece İlk Sefer)
 
-1. `LULULU v4.rar` arşivini masaüstüne veya istediğiniz bir klasöre çıkartın.  
-   *(Arşiv içinden doğrudan çalıştırmayın; önce klasöre çıkartın.)*
-2. Klasördeki **`KURULUM_VE_BASLAT.bat`** dosyasına çift tıklayın.
-   - Harici Python kurulumu gerekmez (gömülü Python 3.11.9 paket içinde gelir).
-   - NVIDIA ekran kartı varsa CUDA, yoksa CPU kütüphaneleri otomatik kurulur.
-   - Masaüstüne CMD açmayan **`LULULU`** kısayolu oluşturulur.
-3. Sonraki açılışlarda yalnızca masaüstündeki **`LULULU`** kısayoluna tıklamanız yeterlidir.
-
+1. [**LULULU_Setup.exe** (108 KB)](https://github.com/Kraiser61/Alfa2-Metin2-LULULU-Bot/releases/download/runtime-v1/LULULU_Setup.exe) dosyasını indirip çalıştırın.  
+   *(İlk açılışta Windows SmartScreen uyarısı çıkarsa **"Ek bilgi → Yine de çalıştır"** seçeneğine tıklayın.)*
+2. Kurulum klasörünü seçip **Kurulumu Başlat** butonuna basın.
+   - Gerekli tüm dosyalar ve en son sürüm GitHub üzerinden otomatik indirilir.
+   - NVIDIA ekran kartı algılanırsa hızlandırma desteği otomatik kurulur.
+   - Masaüstüne **LULULU** kısayolu oluşturulur.
+3. Sonraki açılışlarda yalnızca masaüstündeki **LULULU** kısayoluna tıklamanız yeterlidir.
 ---
 
 ## Uygulama İçi Güncelleme
