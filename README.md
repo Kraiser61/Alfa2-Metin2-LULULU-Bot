@@ -3,7 +3,7 @@
 ![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%2F%2011%20(64--bit)-1F8A5B?style=flat-square)
 ![Python](https://img.shields.io/badge/Python-3.11%20(G%C3%B6m%C3%BCl%C3%BC)-2E67B2?style=flat-square)
 ![Acceleration](https://img.shields.io/badge/H%C4%B1zland%C4%B1rma-NVIDIA%20CUDA%20%2F%20CPU-383D4A?style=flat-square)
-![Release](https://img.shields.io/badge/S%C3%BCr%C3%BCm-v4.0.0-1F8A5B?style=flat-square)
+![Release](https://img.shields.io/badge/S%C3%BCr%C3%BCm-v4.0.1-1F8A5B?style=flat-square)
 
 **Alfa2 Metin2 - LULULU Bot**, gerçek zamanlı görüntü işleme (YOLOv8 ONNX) ile çalışan, sade koyu temalı arayüze ve tek tıkla uygulama içi güncelleme sistemine sahip taşınabilir Metin asistanıdır.
 
@@ -81,6 +81,11 @@ Bu uygulama oyun içi bot-kontrol / CAPTCHA / doğrulama pencerelerini **asla ot
 ---
 
 ## Sürüm Notları
+
+### `v4.0.1`
+- **Çevrimdışı Mağaza** (kendi pazar deposu) penceresi yanlış alarm vermeyecek şekilde düzeltildi (kapatma `[X]` butonu ayrımı).
+- **Kızıl Orman / koyu arka plan** bot-kontrol algılaması güçlendirildi: `2×` merkez başlık OCR'ı, yumuşak kenar yedek eşiği ve güncel doğrulama başlıkları (`Oku yukarı çevir`, `Parçayı boşluğa kaydır`, `Farklı olan eşyaya tıkla`).
+- **Num4 ile sessiz çözüm + otomatik devam:** Alarm çalarken `NumLock 4` sadece sesi susturur; doğrulamayı elle çözüp kapattıktan `3 sn` sonra bot otomatik olarak farma devam eder (iptal etmek için `NumLock 8`).
 
 ### `v4.0.0`
 - **Genel** harita profili eklendi (`Genel | Sohan | Kızıl Orman`).
