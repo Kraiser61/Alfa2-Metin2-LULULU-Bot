@@ -14,6 +14,7 @@ Ekrandaki metin taşlarını kendi kendine bulup kesen, kullanımı kolay Metin2
 - **Oyun penceresi açık ve görünür olmalı:** Alfa2 penceresini simge durumuna küçültme ve üstüne başka pencere getirme.
 - **Çalışırken bilgisayarda başka iş yapma:** Bot fare ve klavyeyi kendisi kullanacağı için aynı anda başka bir şeye tıklamak botu durdurur veya şaşırtır.
 - **`NumLock` tuşu açık olmalı:** Kısayol tuşlarının çalışması için gerekir.
+- **Alfa2'yi masaüstüne uygulama olarak ekle *(önerilir)*:** Alfa2 sitesini açıp tarayıcıdaki adres çubuğunun sağındaki **yükle** simgesinden masaüstüne kısayol olarak eklersen oyun ayrı ve temiz bir pencerede açılır. Bot bu pencerede daha düzenli ve verimli çalışır.
 
 ---
 
